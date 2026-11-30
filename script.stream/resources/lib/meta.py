@@ -39,12 +39,21 @@ def split_title(name):
     """('Sardar 2', '2026') from 'Sardar 2 (2026) PreDVD'."""
     year = re.search(r'\((\d{4})\)', name)
     title = re.sub(r'\(\d{4}\).*$', '', name)
-    title = re.sub(r'\b(PreDVD|Pre-DVD|DVDScr|HDCAM|HDTS|DVDRip|HDRip|WEBRip|WEB-DL|BluRay|4K|UHD)\b', '', title, flags=re.I)
+    title = re.sub(
+        r'\b(?:HQ\s*|Clean\s*)?(Pre[-\s]?DVD(?:Rip)?|DVD[-\s]?Scr(?:eener|Rip)?|HD[-\s]?CAM(?:Rip)?|'
+        r'CAMRip|HQCAM|HD[-\s]?TS(?:Rip)?|TSRip|HD[-\s]?TC|Theatre\s*Print|Theater\s*Print|'
+        r'DVDRip|HDRip|WEBRip|WEB[-\s]?DL|Blu[-\s]?Ray|BRRip|4K|UHD)\b',
+        '', title, flags=re.I,
+    )
     title = re.sub(r'\s*-\s*', ' ', title)
     return title.strip(), year.group(1) if year else ''
 
 
-CINEMA_COPY = re.compile(r'\b(PreDVD|Pre-DVD|DVDScr|HDCAM|HDTS|CAM|TS)\b', re.I)
+CINEMA_COPY = re.compile(
+    r'\b(?:HQ\s*|Clean\s*)?(Pre[-\s]?DVD(?:Rip)?|DVD[-\s]?Scr(?:eener|Rip)?|HD[-\s]?CAM(?:Rip)?|'
+    r'CAMRip|HQCAM|HD[-\s]?TS(?:Rip)?|TSRip|HD[-\s]?TC|Theatre\s*Print|Theater\s*Print|CAM|TS)\b',
+    re.I,
+)
 
 
 def is_cinema_copy(name):

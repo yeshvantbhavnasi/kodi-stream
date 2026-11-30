@@ -5,6 +5,7 @@
 #   tools/firetv.sh boost               # Free RAM by stopping idle background hogs
 #   tools/firetv.sh launch              # Wake stick and open Stream
 #   tools/firetv.sh restart             # Restart Stream (tv.stream.app)
+#   tools/firetv.sh install             # Push latest script.stream addon to Fire TV & restart Stream
 #   tools/firetv.sh type "text"         # Type text into focused Fire TV input/search box
 #   tools/firetv.sh shot [out.png]      # Capture a screenshot from Fire TV
 #   tools/firetv.sh install-smarttube   # Download and sideload latest SmartTube Stable
@@ -75,6 +76,44 @@ case "$cmd" in
     sleep 1
     A shell am start -n tv.stream.app/.Splash >/dev/null
     echo "Restarted Stream on $TARGET"
+    ;;
+  install|deploy|update)
+    connect
+    REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+    SRC="$REPO_ROOT/script.stream"
+    if [[ ! -d "$SRC" ]]; then
+      echo "script.stream folder not found at $SRC" >&2
+      exit 1
+    fi
+    echo "Stopping Stream / Kodi on $TARGET..."
+    A shell 'am force-stop tv.stream.app 2>/dev/null || true; am force-stop org.xbmc.kodi 2>/dev/null || true'
+    ADDON_DIRS=$(A shell '
+      for d in \
+        /sdcard/Android/data/tv.stream.app/files/.stream/addons \
+        /sdcard/Android/data/tv.stream.app/files/.kodi/addons \
+        /sdcard/Android/data/org.xbmc.kodi/files/.kodi/addons; do
+        [ -d "$d" ] && echo "$d"
+      done
+    ' | tr -d '\r')
+    if [[ -z "$ADDON_DIRS" ]]; then
+      echo "Could not find .stream/addons or .kodi/addons on $TARGET. Open Stream once first." >&2
+      exit 1
+    fi
+    while IFS= read -r dest; do
+      [[ -n "$dest" ]] || continue
+      echo "Pushing script.stream -> $dest/script.stream ..."
+      A shell "rm -rf '$dest/script.stream' && mkdir -p '$dest/script.stream'"
+      A push "$SRC/." "$dest/script.stream/" >/dev/null
+      A shell "find '$dest/script.stream' -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true"
+    done <<< "$ADDON_DIRS"
+    A shell input keyevent KEYCODE_WAKEUP
+    if A shell pm list packages tv.stream.app 2>/dev/null | grep -q 'tv.stream.app'; then
+      A shell am start -n tv.stream.app/.Splash >/dev/null
+      echo "Installed latest script.stream and launched tv.stream.app on $TARGET"
+    else
+      A shell am start -n org.xbmc.kodi/.Splash >/dev/null
+      echo "Installed latest script.stream and launched Kodi on $TARGET"
+    fi
     ;;
   type)
     if [[ $# -lt 1 ]]; then

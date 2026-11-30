@@ -261,7 +261,7 @@ def _run(should_pause):
             for key in keys:
                 failures = 0
                 while not _stop.is_set():
-                    while should_pause() and not _stop.is_set():
+                    while (should_pause() or cat.PLAY_IN_FLIGHT.is_set()) and not _stop.is_set():
                         if monitor.waitForAbort(5):
                             return
                     try:

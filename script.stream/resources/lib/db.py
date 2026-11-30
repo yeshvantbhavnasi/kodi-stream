@@ -301,7 +301,12 @@ def _note(row):
     return ''
 
 
-_QUALITY = re.compile(r'\b(PreDVD|Pre-DVD|DVDScr|HDCAM|HDTS|CAM|TS|DVDRip|HDRip|WEBRip|WEB-DL|BluRay|4K|UHD)\b', re.I)
+_QUALITY = re.compile(
+    r'\b(?:HQ\s*|Clean\s*)?(Pre[-\s]?DVD(?:Rip)?|DVD[-\s]?Scr(?:eener|Rip)?|HD[-\s]?CAM(?:Rip)?|'
+    r'CAMRip|HQCAM|HD[-\s]?TS(?:Rip)?|TSRip|HD[-\s]?TC|Theatre\s*Print|Theater\s*Print|CAM|TS|'
+    r'DVDRip|HDRip|WEBRip|WEB[-\s]?DL|Blu[-\s]?Ray|BRRip|4K|UHD)\b',
+    re.I,
+)
 
 
 def _film_mark(name):

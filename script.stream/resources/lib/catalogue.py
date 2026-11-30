@@ -123,11 +123,12 @@ load_state()
 # Each listing or play request starts a fresh copy of the Sasta TV addon inside Kodi. Many at once can exhaust
 # the memory of a TV stick, so they take turns: at most two run at any moment.
 _plugin_slots = threading.Semaphore(2)
+PLAY_IN_FLIGHT = threading.Event()  # set while a stream is being launched so background crawls yield immediately
 
 
-def rpc(method, params=None):
+def rpc(method, params=None, priority=False):
     request = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params or {}})
-    if method == 'Files.GetDirectory':
+    if method == 'Files.GetDirectory' and not priority:
         with _plugin_slots:
             reply = json.loads(xbmc.executeJSONRPC(request))
     else:
@@ -348,6 +349,8 @@ _refresh_worker = [None]
 
 def _refresh_loop():
     while True:
+        while PLAY_IN_FLIGHT.is_set():
+            time.sleep(0.5)
         with _lock:
             if not _refresh_queue:
                 _refresh_worker[0] = None
@@ -573,27 +576,45 @@ def play_url(parent, item):
     return SASTA + '?' + '&'.join('{0}={1}'.format(k, quote(str(v), safe='')) for k, v in parts)
 
 
-def play(parent, item, group=None, series=None, label=None):
-    target = item['url'] if yt.is_youtube(item.get('url')) else play_url(parent, item)
+def is_external_plugin(url):
+    return (url or '').startswith('plugin://') and not (url or '').startswith(SASTA)
+
+
+def dispatch_play(parent, item, group=None, series=None, label=None):
+    """Launch a playable item on the priority RPC lane and return a live status dict {'ok', 'done', 'error'}."""
+    raw_url = item.get('url') or ''
+    external = yt.is_youtube(raw_url) or is_external_plugin(raw_url)
+    target = raw_url if external else play_url(parent, item)
     if not target:
-        return False
+        return {'ok': False, 'done': True, 'error': 'unsupported'}
     db.add_history(item, parent, group, series, label)
-    if group and not yt.is_youtube(target):   # YouTube is not a language, so it does not shape the language order
+    if group and not external:   # YouTube / external add-ons do not shape the catalogue language order
         key = group.lower()
         state['affinity'][key] = state['affinity'].get(key, 0) + 1
     save_state()
+    status = {'ok': True, 'done': False, 'error': ''}
 
-    # Opening the link as a folder is what a click inside the Sasta TV addon does; it then starts the player.
+    # Opening the Sasta TV link as a folder on the priority lane is what a click inside Sasta TV does; it starts the player.
     def run():
+        PLAY_IN_FLIGHT.set()
         try:
-            if yt.is_youtube(target):
-                rpc('Player.Open', {'item': {'file': target}})
+            if external:
+                rpc('Player.Open', {'item': {'file': target}}, priority=True)
             else:
-                rpc('Files.GetDirectory', {'directory': target})
-        except Exception:
-            pass
+                rpc('Files.GetDirectory', {'directory': target}, priority=True)
+        except Exception as e:
+            status['error'] = str(e)
+            log('play dispatch failed: {0}'.format(e))
+        finally:
+            status['done'] = True
+            PLAY_IN_FLIGHT.clear()
+
     threading.Thread(target=run, daemon=True).start()
-    return True
+    return status
+
+
+def play(parent, item, group=None, series=None, label=None):
+    return bool(dispatch_play(parent, item, group, series, label)['ok'])
 
 
 def by_affinity(folders):
